@@ -1,0 +1,1 @@
+Reserved for future app artwork and bundled sample assets. No media is bundled in this starter.
