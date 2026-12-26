@@ -1,4 +1,4 @@
-name: Build 3XO Cast APK
+name: Build 3XO Cast APK (receiver prototype)
 
 on:
   push:
