@@ -32,3 +32,6 @@ Requirements: Android Studio with Android SDK 35 and JDK 17.
 2. Test browser compatibility on the XUV 3XO infotainment system while parked.
 3. Add supported external receiver integrations where the target hardware and protocols allow them.
 4. Keep Android Auto integration within Google's supported app categories and vehicle safety requirements.
+
+
+Build status: the receiver dependency is now included in the app module's compile dependencies; verify the latest CI run before installing.
