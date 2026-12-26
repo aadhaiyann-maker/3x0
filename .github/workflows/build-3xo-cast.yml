@@ -2,9 +2,6 @@ name: Build 3XO Cast APK
 
 on:
   push:
-    paths:
-      - "3xo-cast-android/**"
-      - ".github/workflows/build-3xo-cast.yml"
   workflow_dispatch:
 
 permissions:
