@@ -1,5 +1,6 @@
 package com.threexocast.app
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -19,11 +20,90 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import fi.iki.elonen.NanoHTTPD
+import java.io.InputStream
+import java.net.NetworkInterface
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { ThreeXOCastApp() }
+    }
+}
+
+private class PassengerVideoServer(
+    private val appContext: Context,
+    private val selectedVideo: () -> Uri?
+) : NanoHTTPD("0.0.0.0", 8765) {
+
+    override fun serve(session: IHTTPSession): Response {
+        if (session.method != Method.GET) {
+            return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "GET only")
+        }
+        if (session.uri == "/") {
+            val page = """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+                <title>3XO Cast Receiver</title><style>
+                body{margin:0;background:#101318;color:#fff;font:16px system-ui;text-align:center}
+                main{padding:18px}video{width:100%;max-height:82vh;background:#000}
+                </style></head><body><main><h2>3XO Cast</h2><p>Passenger video receiver</p>
+                <video controls autoplay playsinline src="/video"></video></main></body></html>
+            """.trimIndent()
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page)
+        }
+        if (session.uri != "/video") {
+            return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
+        }
+        val uri = selectedVideo()
+            ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Choose a video in 3XO Cast first")
+        return try {
+            val afd = appContext.contentResolver.openAssetFileDescriptor(uri, "r")
+                ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Video unavailable")
+            val total = afd.length
+            val mime = appContext.contentResolver.getType(uri) ?: "video/mp4"
+            val range = session.headers["range"]
+            if (range != null && total > 0) {
+                val requested = range.removePrefix("bytes=").split("-")
+                val start = requested.getOrNull(0)?.toLongOrNull() ?: 0L
+                val end = requested.getOrNull(1)?.toLongOrNull()?.coerceAtMost(total - 1) ?: (total - 1)
+                if (start >= total || end < start) {
+                    afd.close()
+                    return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, MIME_PLAINTEXT, "Invalid range")
+                }
+                val stream = afd.createInputStream()
+                stream.skipFully(start)
+                val response = newFixedLengthResponse(
+                    Response.Status.PARTIAL_CONTENT, mime, stream, end - start + 1
+                )
+                response.addHeader("Accept-Ranges", "bytes")
+                response.addHeader("Content-Range", "bytes $start-$end/$total")
+                response.addHeader("Cache-Control", "no-store")
+                response
+            } else {
+                val stream = afd.createInputStream()
+                val response = if (total > 0) {
+                    newFixedLengthResponse(Response.Status.OK, mime, stream, total)
+                } else {
+                    newChunkedResponse(Response.Status.OK, mime, stream)
+                }
+                response.addHeader("Accept-Ranges", "bytes")
+                response.addHeader("Cache-Control", "no-store")
+                response
+            }
+        } catch (e: Exception) {
+            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Unable to stream this video")
+        }
+    }
+
+    private fun InputStream.skipFully(count: Long) {
+        var remaining = count
+        while (remaining > 0) {
+            val skipped = skip(remaining)
+            if (skipped <= 0) {
+                if (read() == -1) break
+                remaining--
+            } else remaining -= skipped
+        }
     }
 }
 
@@ -33,6 +113,8 @@ private fun ThreeXOCastApp() {
     val context = LocalContext.current
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var selectedName by remember { mutableStateOf("No video selected") }
+    var receiverUrl by remember { mutableStateOf<String?>(null) }
+    var serverMessage by remember { mutableStateOf("Receiver is stopped") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -45,6 +127,8 @@ private fun ThreeXOCastApp() {
         }
     }
     val player = remember { ExoPlayer.Builder(context).build() }
+    var server by remember { mutableStateOf<PassengerVideoServer?>(null) }
+
     LaunchedEffect(selectedUri) {
         selectedUri?.let { uri ->
             player.setMediaItem(MediaItem.fromUri(uri))
@@ -52,7 +136,12 @@ private fun ThreeXOCastApp() {
             player.playWhenReady = false
         }
     }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { server?.stop() }
+            player.release()
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(topBar = { TopAppBar(title = { Text("3XO Cast") }) }) { padding ->
@@ -60,7 +149,7 @@ private fun ThreeXOCastApp() {
                 modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text("Your videos, simply played", style = MaterialTheme.typography.titleMedium)
                 Button(onClick = { picker.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) {
@@ -71,29 +160,96 @@ private fun ThreeXOCastApp() {
                     AndroidView(
                         factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
                         update = { it.player = player },
-                        modifier = Modifier.fillMaxWidth().height(240.dp)
+                        modifier = Modifier.fillMaxWidth().height(230.dp)
                     )
                 } else {
                     Surface(
-                        modifier = Modifier.fillMaxWidth().height(220.dp),
+                        modifier = Modifier.fillMaxWidth().height(190.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = MaterialTheme.shapes.large
                     ) {
                         Box(contentAlignment = Alignment.Center) { Text("Select a local video to begin") }
                     }
                 }
-                Text("Passenger display", style = MaterialTheme.typography.titleMedium)
+                HorizontalDivider()
+                Text("Passenger receiver (beta)", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Wireless playback to a separate passenger display is planned. Receiver compatibility must be tested before it can be enabled.",
+                    "Start a private local receiver, then open its address in a browser on another device connected to the same Wi-Fi network.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                HorizontalDivider()
+                Button(
+                    onClick = {
+                        if (selectedUri == null) {
+                            serverMessage = "Choose a video before starting the receiver"
+                        } else {
+                            runCatching { server?.stop() }
+                            runCatching {
+                                val newServer = PassengerVideoServer(context.applicationContext) { selectedUri }
+                                newServer.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                                server = newServer
+                                val ip = findLocalIpv4()
+                                if (ip == null) {
+                                    newServer.stop()
+                                    server = null
+                                    serverMessage = "Connect to Wi-Fi and try again"
+                                    receiverUrl = null
+                                } else {
+                                    receiverUrl = "http://$ip:8765"
+                                    serverMessage = "Receiver is running on your local network"
+                                }
+                            }.onFailure {
+                                serverMessage = "Could not start receiver: ${it.message ?: "unknown error"}"
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = selectedUri != null
+                ) { Text(if (receiverUrl == null) "Start passenger receiver" else "Restart receiver") }
+                receiverUrl?.let {
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(it, style = MaterialTheme.typography.titleMedium)
+                            Text("Enter this address in the passenger device's browser.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Text(serverMessage, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = {
+                        runCatching { server?.stop() }
+                        server = null
+                        receiverUrl = null
+                        serverMessage = "Receiver is stopped"
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = server != null
+                ) { Text("Stop receiver") }
                 Text(
-                    "Safety: 3XO Cast does not unlock dashboard video while driving or bypass vehicle restrictions. Keep video on a passenger-only screen that cannot distract the driver.",
+                    "Compatibility note: this receiver works with a browser on another device on the same Wi-Fi. It does not install an app on the XUV 3XO, add video to Android Auto, or bypass the car's safety restrictions. The car's own browser/receiver compatibility must be tested.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
             }
         }
+    }
+}
+
+private fun findLocalIpv4(): String? {
+    return try {
+        val interfaces = NetworkInterface.getNetworkInterfaces()
+        while (interfaces.hasMoreElements()) {
+            val networkInterface = interfaces.nextElement()
+            if (!networkInterface.isUp || networkInterface.isLoopback) continue
+            val addresses = networkInterface.inetAddresses
+            while (addresses.hasMoreElements()) {
+                val address = addresses.nextElement()
+                if (!address.isLoopbackAddress && address is java.net.Inet4Address && address.isSiteLocalAddress) {
+                    return address.hostAddress
+                }
+            }
+        }
+        null
+    } catch (_: Exception) {
+        null
     }
 }
