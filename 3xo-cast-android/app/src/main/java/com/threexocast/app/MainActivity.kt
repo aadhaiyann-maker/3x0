@@ -24,6 +24,7 @@ import fi.iki.elonen.NanoHTTPD
 import java.io.InputStream
 import java.net.NetworkInterface
 
+// 3XO Cast receiver prototype; local playback remains available without a network receiver.
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
