@@ -58,6 +58,26 @@ private class PassengerVideoServer(
             """.trimIndent()
             return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page)
         }
+        if (session.uri == "/mirror") {
+            val page = """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+                <title>3XO Cast Screen Mirror</title><style>
+                html,body{margin:0;background:#000;width:100%;height:100%;overflow:hidden}
+                img{width:100vw;height:100vh;object-fit:contain}
+                </style></head><body><img id="screen" src="/screen"><script>
+                const img=document.getElementById('screen');
+                setInterval(()=>{img.src='/screen?t='+Date.now()},350);
+                </script></body></html>
+            """.trimIndent()
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page)
+        }
+        if (session.uri == "/screen") {
+            val frame = ScreenCaptureService.latestJpeg
+                ?: return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT, "Screen capture is waiting for permission")
+            val response = newFixedLengthResponse(Response.Status.OK, "image/jpeg", frame.inputStream(), frame.size.toLong())
+            response.addHeader("Cache-Control", "no-store, no-cache, must-revalidate")
+            return response
+        }
         if (session.uri == "/") {
             val page = """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -147,6 +167,27 @@ private fun ThreeXOCastApp(sharedText: String?) {
     }
     val player = remember { ExoPlayer.Builder(context).build() }
     var server by remember { mutableStateOf<PassengerVideoServer?>(null) }
+    val screenCaptureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+            val captureIntent = Intent(context, ScreenCaptureService::class.java).apply {
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(captureIntent) else context.startService(captureIntent)
+            runCatching {
+                if (server == null) {
+                    val newServer = PassengerVideoServer(context.applicationContext, { selectedUri }, { youtubeId })
+                    newServer.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                    server = newServer
+                }
+                val ip = findLocalIpv4()
+                if (ip != null) {
+                    receiverUrl = "http://$ip:8765/mirror"
+                    serverMessage = "Screen mirror is ready on the local network. Keep the phone awake."
+                } else serverMessage = "Screen capture started, but no Wi-Fi/hotspot address was found."
+            }.onFailure { serverMessage = "Could not start screen receiver: ${it.message ?: "unknown error"}" }
+        } else serverMessage = "Screen sharing permission was not granted."
+    }
 
     LaunchedEffect(selectedUri) {
         selectedUri?.let { uri ->
@@ -175,10 +216,8 @@ private fun ThreeXOCastApp(sharedText: String?) {
                     Text("Choose a video")
                 }
                 Text(selectedName, style = MaterialTheme.typography.bodyMedium)
-                Text("YouTube: use Share in the YouTube app, then choose 3XO Cast.", style = MaterialTheme.typography.bodySmall)
                 if (youtubeId != null) {
-                    Text("YouTube link received. Start the receiver, then open its /youtube address in the car browser.", color = MaterialTheme.colorScheme.primary)
-                }
+                    }
                 if (selectedUri != null) {
                     AndroidView(
                         factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
@@ -195,7 +234,18 @@ private fun ThreeXOCastApp(sharedText: String?) {
                     }
                 }
                 HorizontalDivider()
-                Text("Passenger receiver (beta)", style = MaterialTheme.typography.titleMedium)
+                Text("Full screen mirroring (parked testing)", style = MaterialTheme.typography.titleMedium)
+                Text("Mirror the phone display to the car browser using Android's screen-sharing permission. Protected apps may appear blank.", style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = {
+                        val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Start phone screen mirroring") }
+                Text("After permission, open the mirror address below in the car browser. Stop screen sharing from the phone notification when finished.", style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+                Text("Local video receiver (beta)", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Start a private local receiver, then open its address in a browser on another device connected to the same Wi-Fi network.",
                     style = MaterialTheme.typography.bodySmall
@@ -203,7 +253,7 @@ private fun ThreeXOCastApp(sharedText: String?) {
                 Button(
                     onClick = {
                         if (selectedUri == null && youtubeId == null) {
-                            serverMessage = "Choose a local video or share a YouTube link to 3XO Cast"
+                            serverMessage = "Use screen mirroring above, or choose a local video."
                         } else {
                             runCatching { server?.stop() }
                             runCatching {
@@ -232,13 +282,14 @@ private fun ThreeXOCastApp(sharedText: String?) {
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Text(if (youtubeId != null) "$it/youtube" else it, style = MaterialTheme.typography.titleMedium)
-                            Text("Open this address in the car browser. YouTube embedding depends on browser and video permissions; test only while parked.", style = MaterialTheme.typography.bodySmall)
+                            Text("Open this address in the car browser. Test screen mirroring and media playback only while parked.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
                 Text(serverMessage, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(
                     onClick = {
+                        context.startService(Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
                         runCatching { server?.stop() }
                         server = null
                         receiverUrl = null
@@ -248,7 +299,7 @@ private fun ThreeXOCastApp(sharedText: String?) {
                     enabled = server != null
                 ) { Text("Stop receiver") }
                 Text(
-                    "YouTube handoff is an experimental browser embed, not official Google Cast or Android Auto. Some videos may block embedding or require sign-in. Use video playback only while parked; this app does not detect vehicle speed.",
+                    "Screen mirroring uses Android screen-capture permission and is intended for parked testing. It does not bypass driving restrictions; DRM-protected or secure app content may be blank.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
