@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,6 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -163,6 +167,17 @@ private fun ThreeXOCastApp(sharedText: String?) {
     var youtubeId by remember { mutableStateOf(extractYouTubeId(sharedText.orEmpty())) }
     var receiverUrl by remember { mutableStateOf<String?>(null) }
     var serverMessage by remember { mutableStateOf("Receiver is stopped") }
+    var usbTreeUri by remember { mutableStateOf<Uri?>(null) }
+    var exportStatus by remember { mutableStateOf("Connect a USB flash drive to your phone with a USB-C OTG adapter.") }
+    var isExporting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val usbFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            usbTreeUri = uri
+            exportStatus = "USB folder selected. Tap Export to copy the video."
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -361,6 +376,40 @@ private fun ThreeXOCastApp(sharedText: String?) {
                             modifier = Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.large) {
                             Text("＋   Choose a video")
                         }
+                        OutlinedButton(onClick = { usbFolderPicker.launch(null) },
+                            modifier = Modifier.fillMaxWidth().height(48.dp), shape = MaterialTheme.shapes.large) {
+                            Text(if (usbTreeUri == null) "Choose car USB folder" else "Change car USB folder")
+                        }
+                        Button(
+                            onClick = {
+                                val video = selectedUri
+                                val folder = usbTreeUri
+                                if (video == null) {
+                                    exportStatus = "Choose a video first."
+                                } else if (folder == null) {
+                                    exportStatus = "Connect your USB drive and choose its folder first."
+                                } else {
+                                    isExporting = true
+                                    exportStatus = "Copying video to USB drive…"
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching { copyVideoToUsb(context, video, folder, selectedName) }
+                                        }
+                                        isExporting = false
+                                        exportStatus = result.fold(
+                                            { "Copied to USB: $it. Safely eject the drive, then connect it to the car's media USB port." },
+                                            { "USB copy failed: ${it.message ?: "Check the USB drive and permissions."}" }
+                                        )
+                                    }
+                                }
+                            },
+                            enabled = selectedUri != null && usbTreeUri != null && !isExporting,
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = MaterialTheme.shapes.large
+                        ) { Text(if (isExporting) "Copying…" else "Export video to car USB") }
+                        Text(exportStatus, color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text("Use a video format supported by the car. MP4 with H.264 video and AAC audio is a good first try. Video playback is for parked use.",
+                            color = muted, style = MaterialTheme.typography.labelSmall)
                         Surface(color = androidx.compose.ui.graphics.Color(0xFF202A3D),
                             shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                             Text(selectedName, Modifier.padding(12.dp), color = if (selectedUri != null) ink else muted,
@@ -423,6 +472,26 @@ private fun ThreeXOCastApp(sharedText: String?) {
             }
         }
     }
+}
+
+
+private fun copyVideoToUsb(context: Context, source: Uri, tree: Uri, displayName: String): String {
+    val mime = context.contentResolver.getType(source) ?: "video/mp4"
+    val safeName = displayName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
+        .let { if (it.contains('.')) it else "3XO_video.mp4" }
+    val documentId = DocumentsContract.getTreeDocumentId(tree)
+    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+    val target = DocumentsContract.createDocument(context.contentResolver, parent, mime, safeName)
+        ?: error("The USB drive did not create the destination file")
+    context.contentResolver.openInputStream(source).use { input ->
+        requireNotNull(input) { "Cannot read the selected video" }
+        context.contentResolver.openOutputStream(target, "w").use { output ->
+            requireNotNull(output) { "Cannot write to the USB drive" }
+            input.copyTo(output, bufferSize = 1024 * 1024)
+            output.flush()
+        }
+    }
+    return safeName
 }
 
 private fun findLocalIpv4(): String? {
