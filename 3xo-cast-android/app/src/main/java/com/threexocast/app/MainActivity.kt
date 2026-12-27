@@ -204,104 +204,155 @@ private fun ThreeXOCastApp(sharedText: String?) {
     }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold(topBar = { TopAppBar(title = { Text("3XO Cast") }) }) { padding ->
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text("Your videos, simply played", style = MaterialTheme.typography.titleMedium)
-                Button(onClick = { picker.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Choose a video")
-                }
-                Text(selectedName, style = MaterialTheme.typography.bodyMedium)
-                if (youtubeId != null) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("3XO Cast", style = MaterialTheme.typography.titleLarge)
+                            Text("Your phone. Your car. Connected.", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                if (selectedUri != null) {
-                    AndroidView(
-                        factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
-                        update = { it.player = player },
-                        modifier = Modifier.fillMaxWidth().height(230.dp)
-                    )
-                } else {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().height(190.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Box(contentAlignment = Alignment.Center) { Text("Select a local video to begin") }
-                    }
-                }
-                HorizontalDivider()
-                Text("Full screen mirroring (parked testing)", style = MaterialTheme.typography.titleMedium)
-                Text("Mirror the phone display to the car browser using Android's screen-sharing permission. Protected apps may appear blank.", style = MaterialTheme.typography.bodySmall)
-                Button(
-                    onClick = {
-                        val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-                        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Start phone screen mirroring") }
-                Text("After permission, open the mirror address below in the car browser. Stop screen sharing from the phone notification when finished.", style = MaterialTheme.typography.bodySmall)
-                HorizontalDivider()
-                Text("Local video receiver (beta)", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Start a private local receiver, then open its address in a browser on another device connected to the same Wi-Fi network.",
-                    style = MaterialTheme.typography.bodySmall
                 )
-                Button(
-                    onClick = {
-                        if (selectedUri == null && youtubeId == null) {
-                            serverMessage = "Use screen mirroring above, or choose a local video."
-                        } else {
-                            runCatching { server?.stop() }
-                            runCatching {
-                                val newServer = PassengerVideoServer(context.applicationContext, { selectedUri }, { youtubeId })
-                                newServer.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
-                                server = newServer
-                                val ip = findLocalIpv4()
-                                if (ip == null) {
-                                    newServer.stop()
-                                    server = null
-                                    serverMessage = "Connect to Wi-Fi and try again"
-                                    receiverUrl = null
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding)
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CAST TO YOUR XUV 3XO", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Entertainment, made simple.", style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Choose a video or mirror your phone screen. Connect your phone and car to the same hotspot.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+
+                Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("01", color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Phone screen mirroring", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text("Share your phone display with the car browser. Android will ask for screen-capture permission.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(
+                            onClick = {
+                                val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                                screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large
+                        ) { Text("Start screen mirroring") }
+                        Text("For parked testing. Some protected apps may show a blank screen.",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+
+                Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("02", color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Cast a video", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text("Select a video stored on your phone, then start the receiver.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(
+                            onClick = { picker.launch(arrayOf("video/*")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large
+                        ) { Text("Choose video from phone") }
+                        Text(selectedName, style = MaterialTheme.typography.bodyMedium)
+                        if (selectedUri != null) {
+                            AndroidView(
+                                factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
+                                update = { it.player = player },
+                                modifier = Modifier.fillMaxWidth().height(190.dp)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (selectedUri == null && youtubeId == null) {
+                                    serverMessage = "Choose a local video first."
                                 } else {
-                                    receiverUrl = "http://$ip:8765"
-                                    serverMessage = "Receiver is running on your local network"
+                                    runCatching { server?.stop() }
+                                    runCatching {
+                                        val newServer = PassengerVideoServer(context.applicationContext, { selectedUri }, { youtubeId })
+                                        newServer.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                                        server = newServer
+                                        val ip = findLocalIpv4()
+                                        if (ip == null) {
+                                            newServer.stop(); server = null
+                                            serverMessage = "Connect your phone hotspot and try again"
+                                            receiverUrl = null
+                                        } else {
+                                            receiverUrl = "http://$ip:8765"
+                                            serverMessage = "Receiver is running"
+                                        }
+                                    }.onFailure { serverMessage = "Could not start receiver: ${it.message ?: "unknown error"}" }
                                 }
-                            }.onFailure {
-                                serverMessage = "Could not start receiver: ${it.message ?: "unknown error"}"
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = selectedUri != null || youtubeId != null,
+                            shape = MaterialTheme.shapes.large
+                        ) { Text(if (receiverUrl == null) "Start video receiver" else "Restart receiver") }
+                    }
+                }
+
+                Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Connection status", style = MaterialTheme.typography.titleMedium)
+                        Text(serverMessage, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        receiverUrl?.let { url ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.large
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Open this address in the car browser", style = MaterialTheme.typography.labelMedium)
+                                    Text(if (youtubeId != null) "$url/youtube" else url,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    Text("Phone hotspot and car Wi-Fi must be connected to the same local network.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = selectedUri != null || youtubeId != null
-                ) { Text(if (receiverUrl == null) "Start passenger receiver" else "Restart receiver") }
-                receiverUrl?.let {
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(if (youtubeId != null) "$it/youtube" else it, style = MaterialTheme.typography.titleMedium)
-                            Text("Open this address in the car browser. Test screen mirroring and media playback only while parked.", style = MaterialTheme.typography.bodySmall)
-                        }
+                        OutlinedButton(
+                            onClick = {
+                                context.startService(Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                                runCatching { server?.stop() }
+                                server = null; receiverUrl = null
+                                serverMessage = "Receiver is stopped"
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = server != null,
+                            shape = MaterialTheme.shapes.large
+                        ) { Text("Stop casting") }
                     }
                 }
-                Text(serverMessage, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(
-                    onClick = {
-                        context.startService(Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
-                        runCatching { server?.stop() }
-                        server = null
-                        receiverUrl = null
-                        serverMessage = "Receiver is stopped"
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = server != null
-                ) { Text("Stop receiver") }
+
                 Text(
-                    "Screen mirroring uses Android screen-capture permission and is intended for parked testing. It does not bypass driving restrictions; DRM-protected or secure app content may be blank.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    "Safety note: use screen mirroring and video playback only while parked. This app does not bypass vehicle or Android Auto restrictions.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
             }
         }
