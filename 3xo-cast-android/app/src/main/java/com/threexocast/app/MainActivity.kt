@@ -237,7 +237,7 @@ private fun ThreeXOCastApp(sharedText: String?) {
                             modifier = Modifier.padding(end = 16.dp)) {
                             Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Surface(Modifier.size(7.dp), shape = androidx.compose.foundation.shape.CircleShape, color = if (server != null) mint else muted)
+                                Box(Modifier.size(7.dp).background(if (server != null) mint else muted, androidx.compose.foundation.shape.CircleShape))
                                 Text(if (server != null) "ACTIVE" else "READY", color = if (server != null) mint else muted,
                                     style = MaterialTheme.typography.labelSmall)
                             }
@@ -256,8 +256,7 @@ private fun ThreeXOCastApp(sharedText: String?) {
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("YOUR DRIVE. YOUR MEDIA.", color = mint, style = MaterialTheme.typography.labelMedium)
-                    Text("Make every
-seat the best seat.", color = ink, style = MaterialTheme.typography.headlineLarge)
+                    Text("Make every\\nseat the best seat.", color = ink, style = MaterialTheme.typography.headlineLarge)
                     Text("A simple casting companion for your Mahindra XUV 3XO.",
                         color = muted, style = MaterialTheme.typography.bodyMedium)
                 }
