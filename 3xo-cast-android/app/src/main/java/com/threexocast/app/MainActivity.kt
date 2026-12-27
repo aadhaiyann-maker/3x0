@@ -279,7 +279,7 @@ private fun findLocalIpv4(): String? {
 
 private fun extractYouTubeId(text: String): String? {
     val value = text.trim()
-    val match = Regex("""(?:youtu\\.be/|youtube\\.com/(?:watch\\?v=|shorts/|embed/))([A-Za-z0-9_-]{11})""")
+    val match = Regex("""(?:youtu\.be/|youtube\.com/(?:watch\?v=|shorts/|embed/))([A-Za-z0-9_-]{11})""")
         .find(value) ?: Regex("""^([A-Za-z0-9_-]{11})$""").find(value)
     return match?.groupValues?.getOrNull(1)
 }
