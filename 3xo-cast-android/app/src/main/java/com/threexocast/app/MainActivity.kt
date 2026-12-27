@@ -1,6 +1,7 @@
 package com.threexocast.app
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -28,18 +29,34 @@ import java.net.NetworkInterface
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { ThreeXOCastApp() }
+        setContent { ThreeXOCastApp(intent?.getStringExtra(Intent.EXTRA_TEXT)) }
     }
 }
 
 private class PassengerVideoServer(
     private val appContext: Context,
-    private val selectedVideo: () -> Uri?
+    private val selectedVideo: () -> Uri?,
+    private val youtubeVideoId: () -> String?
 ) : NanoHTTPD("0.0.0.0", 8765) {
 
     override fun serve(session: IHTTPSession): Response {
         if (session.method != Method.GET) {
             return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "GET only")
+        }
+        if (session.uri == "/youtube") {
+            val videoId = youtubeVideoId()
+                ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Share a YouTube link to 3XO Cast first")
+            val page = """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+                <title>3XO Cast YouTube</title><style>
+                body{margin:0;background:#101318;color:#fff;font:16px system-ui;text-align:center}
+                main{padding:12px}iframe{width:100%;aspect-ratio:16/9;border:0}
+                </style></head><body><main><h2>3XO Cast</h2><p>YouTube playback — use only while parked</p>
+                <iframe src="https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&rel=0"
+                title="YouTube video" allow="autoplay; encrypted-media; picture-in-picture"
+                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></main></body></html>
+            """.trimIndent()
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page)
         }
         if (session.uri == "/") {
             val page = """
@@ -110,10 +127,11 @@ private class PassengerVideoServer(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThreeXOCastApp() {
+private fun ThreeXOCastApp(sharedText: String?) {
     val context = LocalContext.current
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var selectedName by remember { mutableStateOf("No video selected") }
+    var youtubeId by remember { mutableStateOf(extractYouTubeId(sharedText.orEmpty())) }
     var receiverUrl by remember { mutableStateOf<String?>(null) }
     var serverMessage by remember { mutableStateOf("Receiver is stopped") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -157,6 +175,10 @@ private fun ThreeXOCastApp() {
                     Text("Choose a video")
                 }
                 Text(selectedName, style = MaterialTheme.typography.bodyMedium)
+                Text("YouTube: use Share in the YouTube app, then choose 3XO Cast.", style = MaterialTheme.typography.bodySmall)
+                if (youtubeId != null) {
+                    Text("YouTube link received. Start the receiver, then open its /youtube address in the car browser.", color = MaterialTheme.colorScheme.primary)
+                }
                 if (selectedUri != null) {
                     AndroidView(
                         factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
@@ -180,12 +202,12 @@ private fun ThreeXOCastApp() {
                 )
                 Button(
                     onClick = {
-                        if (selectedUri == null) {
-                            serverMessage = "Choose a video before starting the receiver"
+                        if (selectedUri == null && youtubeId == null) {
+                            serverMessage = "Choose a local video or share a YouTube link to 3XO Cast"
                         } else {
                             runCatching { server?.stop() }
                             runCatching {
-                                val newServer = PassengerVideoServer(context.applicationContext) { selectedUri }
+                                val newServer = PassengerVideoServer(context.applicationContext, { selectedUri }, { youtubeId })
                                 newServer.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
                                 server = newServer
                                 val ip = findLocalIpv4()
@@ -204,13 +226,13 @@ private fun ThreeXOCastApp() {
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = selectedUri != null
+                    enabled = selectedUri != null || youtubeId != null
                 ) { Text(if (receiverUrl == null) "Start passenger receiver" else "Restart receiver") }
                 receiverUrl?.let {
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(it, style = MaterialTheme.typography.titleMedium)
-                            Text("Enter this address in the passenger device's browser.", style = MaterialTheme.typography.bodySmall)
+                            Text(if (youtubeId != null) "$it/youtube" else it, style = MaterialTheme.typography.titleMedium)
+                            Text("Open this address in the car browser. YouTube embedding depends on browser and video permissions; test only while parked.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -226,7 +248,7 @@ private fun ThreeXOCastApp() {
                     enabled = server != null
                 ) { Text("Stop receiver") }
                 Text(
-                    "Compatibility note: this receiver works with a browser on another device on the same Wi-Fi. It does not install an app on the XUV 3XO, add video to Android Auto, or bypass the car's safety restrictions. The car's own browser/receiver compatibility must be tested.",
+                    "YouTube handoff is an experimental browser embed, not official Google Cast or Android Auto. Some videos may block embedding or require sign-in. Use video playback only while parked; this app does not detect vehicle speed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -253,4 +275,11 @@ private fun findLocalIpv4(): String? {
     } catch (_: Exception) {
         null
     }
+}
+
+private fun extractYouTubeId(text: String): String? {
+    val value = text.trim()
+    val match = Regex("""(?:youtu\\.be/|youtube\\.com/(?:watch\\?v=|shorts/|embed/))([A-Za-z0-9_-]{11})""")
+        .find(value) ?: Regex("""^([A-Za-z0-9_-]{11})$""").find(value)
+    return match?.groupValues?.getOrNull(1)
 }
