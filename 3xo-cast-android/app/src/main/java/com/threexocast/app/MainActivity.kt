@@ -203,16 +203,43 @@ private fun ThreeXOCastApp(sharedText: String?) {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF8B9CFF),
+        secondary = androidx.compose.ui.graphics.Color(0xFF56D6C2),
+        background = androidx.compose.ui.graphics.Color(0xFF090D18),
+        surface = androidx.compose.ui.graphics.Color(0xFF151C2B),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF202A3D)
+    )) {
+        val ink = androidx.compose.ui.graphics.Color(0xFFF4F6FF)
+        val muted = androidx.compose.ui.graphics.Color(0xFFAAB4C8)
+        val accent = androidx.compose.ui.graphics.Color(0xFF8B9CFF)
+        val mint = androidx.compose.ui.graphics.Color(0xFF56D6C2)
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = androidx.compose.ui.graphics.Color(0xFF090D18),
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color(0xFF090D18)),
                     title = {
-                        Column {
-                            Text("3XO Cast", style = MaterialTheme.typography.titleLarge)
-                            Text("Your phone. Your car. Connected.", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(shape = MaterialTheme.shapes.medium, color = accent.copy(alpha = 0.18f)) {
+                                Text("3X", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    color = accent, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("3XO CAST", color = ink, style = MaterialTheme.typography.titleMedium)
+                                Text("XUV 3XO companion", color = muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    },
+                    actions = {
+                        Surface(shape = MaterialTheme.shapes.extraLarge, color = mint.copy(alpha = 0.12f),
+                            modifier = Modifier.padding(end = 16.dp)) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(Modifier.size(7.dp), shape = androidx.compose.foundation.shape.CircleShape, color = if (server != null) mint else muted)
+                                Text(if (server != null) "ACTIVE" else "READY", color = if (server != null) mint else muted,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 )
@@ -220,64 +247,117 @@ private fun ThreeXOCastApp(sharedText: String?) {
         ) { padding ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(padding)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(androidx.compose.ui.graphics.Color(0xFF111A2B), androidx.compose.ui.graphics.Color(0xFF090D18))
+                    ))
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("YOUR DRIVE. YOUR MEDIA.", color = mint, style = MaterialTheme.typography.labelMedium)
+                    Text("Make every
+seat the best seat.", color = ink, style = MaterialTheme.typography.headlineLarge)
+                    Text("A simple casting companion for your Mahindra XUV 3XO.",
+                        color = muted, style = MaterialTheme.typography.bodyMedium)
+                }
+
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF26345B))
                 ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("CAST TO YOUR XUV 3XO", style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("Entertainment, made simple.", style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("Choose a video or mirror your phone screen. Connect your phone and car to the same hotspot.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Box(Modifier.fillMaxWidth().background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(androidx.compose.ui.graphics.Color(0xFF344A83), androidx.compose.ui.graphics.Color(0xFF1A2848))
+                        )
+                    )) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("CAST CONTROL", color = androidx.compose.ui.graphics.Color(0xFFDCE4FF),
+                                    style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.weight(1f))
+                                Surface(color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f),
+                                    shape = MaterialTheme.shapes.extraLarge) {
+                                    Text("PARKED USE", Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Text(if (server != null) "Your receiver is running." else "Ready when you are.",
+                                color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineSmall)
+                            Text(serverMessage, color = androidx.compose.ui.graphics.Color(0xFFD2DAF0),
+                                style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(color = if (server != null) mint.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f),
+                                    shape = MaterialTheme.shapes.large) {
+                                    Text(if (server != null) "●  CASTING ON" else "●  STANDING BY",
+                                        Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        color = if (server != null) mint else androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.labelMedium)
+                                }
+                                if (server != null) {
+                                    TextButton(onClick = {
+                                        context.startService(Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                                        runCatching { server?.stop() }
+                                        server = null; receiverUrl = null
+                                        serverMessage = "Receiver is stopped"
+                                    }) { Text("Stop", color = androidx.compose.ui.graphics.Color.White) }
+                                }
+                            }
+                        }
                     }
                 }
 
-                Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("CHOOSE YOUR CAST", color = muted, style = MaterialTheme.typography.labelLarge)
+
+                Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF151F31))) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("01", color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelLarge)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Phone screen mirroring", style = MaterialTheme.typography.titleMedium)
+                            Surface(color = accent.copy(alpha = 0.16f), shape = MaterialTheme.shapes.large) {
+                                Text("▣", Modifier.padding(12.dp), color = accent, style = MaterialTheme.typography.headlineSmall)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Phone screen", color = ink, style = MaterialTheme.typography.titleLarge)
+                                Text("Mirror your display to the receiver", color = muted, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        Text("Share your phone display with the car browser. Android will ask for screen-capture permission.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(
                             onClick = {
                                 val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
                                 screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = MaterialTheme.shapes.large
-                        ) { Text("Start screen mirroring") }
-                        Text("For parked testing. Some protected apps may show a blank screen.",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        ) { Text("Start screen mirroring", style = MaterialTheme.typography.labelLarge) }
+                        Text("Android will ask you to approve screen sharing. Protected apps may block capture.",
+                            color = muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
 
-                Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF151F31))) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("02", color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelLarge)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Cast a video", style = MaterialTheme.typography.titleMedium)
+                            Surface(color = mint.copy(alpha = 0.14f), shape = MaterialTheme.shapes.large) {
+                                Text("▶", Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                                    color = mint, style = MaterialTheme.typography.headlineSmall)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Video casting", color = ink, style = MaterialTheme.typography.titleLarge)
+                                Text("Play a video saved on your phone", color = muted, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        Text("Select a video stored on your phone, then start the receiver.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(
-                            onClick = { picker.launch(arrayOf("video/*")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large
-                        ) { Text("Choose video from phone") }
-                        Text(selectedName, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = { picker.launch(arrayOf("video/*")) },
+                            modifier = Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.large) {
+                            Text("＋   Choose a video")
+                        }
+                        Surface(color = androidx.compose.ui.graphics.Color(0xFF202A3D),
+                            shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                            Text(selectedName, Modifier.padding(12.dp), color = if (selectedUri != null) ink else muted,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                         if (selectedUri != null) {
                             AndroidView(
                                 factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
@@ -307,53 +387,31 @@ private fun ThreeXOCastApp(sharedText: String?) {
                                     }.onFailure { serverMessage = "Could not start receiver: ${it.message ?: "unknown error"}" }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
                             enabled = selectedUri != null || youtubeId != null,
                             shape = MaterialTheme.shapes.large
                         ) { Text(if (receiverUrl == null) "Start video receiver" else "Restart receiver") }
                     }
                 }
 
-                Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Connection status", style = MaterialTheme.typography.titleMedium)
-                        Text(serverMessage, style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF111A29))) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CONNECTION", color = muted, style = MaterialTheme.typography.labelLarge)
+                        Text(serverMessage, color = ink, style = MaterialTheme.typography.bodyMedium)
                         receiverUrl?.let { url ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = MaterialTheme.shapes.large
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Open this address in the car browser", style = MaterialTheme.typography.labelMedium)
-                                    Text(if (youtubeId != null) "$url/youtube" else url,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.primary)
-                                    Text("Phone hotspot and car Wi-Fi must be connected to the same local network.",
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
+                            Text("Receiver address  •  ${if (youtubeId != null) "$url/youtube" else url}",
+                                color = accent, style = MaterialTheme.typography.bodySmall)
+                            Text("Phone and car need the same local network for this receiver method.",
+                                color = muted, style = MaterialTheme.typography.labelSmall)
                         }
-                        OutlinedButton(
-                            onClick = {
-                                context.startService(Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
-                                runCatching { server?.stop() }
-                                server = null; receiverUrl = null
-                                serverMessage = "Receiver is stopped"
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = server != null,
-                            shape = MaterialTheme.shapes.large
-                        ) { Text("Stop casting") }
                     }
                 }
 
-                Text(
-                    "Safety note: use screen mirroring and video playback only while parked. This app does not bypass vehicle or Android Auto restrictions.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                )
+                Text("For safety, use screen mirroring and video playback only while parked. 3XO Cast does not bypass vehicle or Android Auto restrictions.",
+                    color = muted, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
